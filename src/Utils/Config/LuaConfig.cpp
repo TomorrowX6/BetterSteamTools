@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <mutex>
 #include <string>
 #include <unordered_set>
 #include <vector>
@@ -52,7 +53,9 @@ namespace LuaConfig{
     // Per-appId purchase time: max(mtime) across every file that currently contributes it.
     // Simple variant: never lowered on UnloadFile unless the refcount drops to zero.
     static std::unordered_map<AppId_t, uint32_t> g_purchaseTime;
-    // Depot IDs removed by UnloadFile / added by ParseFile, consumed by NotifyLicenseChanged.
+    // Depot IDs removed by UnloadFile / added by ParseFile, consumed by Hooks_Package.
+    // Guarded across LuaFileWatcher's thread and Steam's main thread.
+    static std::mutex g_pendingMutex;
     static std::vector<AppId_t> g_pendingRemovals;
     static std::vector<AppId_t> g_pendingAdditions;
     constexpr uint64_t kDefaultStatSteamId = 76561198028121353ULL;
@@ -227,8 +230,10 @@ namespace LuaConfig{
 
         if (!g_currentFile.empty()) {
             if (g_fileDepots[g_currentFile].insert(DepotId).second) {
-                if (++g_depotRefCount[DepotId] == 1)
+                if (++g_depotRefCount[DepotId] == 1) {
+                    std::lock_guard<std::mutex> lock(g_pendingMutex);
                     g_pendingAdditions.push_back(DepotId);
+                }
                 
                 // Update the appId's purchase time with the current file's mtime,
                 // keeping the maximum across every contributing file.
@@ -556,6 +561,11 @@ namespace LuaConfig{
         return DepotKeySet.count(DepotId) && (!excludeOwned || !IsOwned(DepotId));
     }
 
+    bool HasDecryptionKey(AppId_t DepotId) {
+        auto it = DepotKeySet.find(DepotId);
+        return it != DepotKeySet.end() && !it->second.empty();
+    }
+
     bool IsOwned(AppId_t AppId) {
         return OwnedAppIdSet.count(AppId);
     }
@@ -737,6 +747,7 @@ namespace LuaConfig{
                     g_depotRefCount.erase(id);
                     DepotKeySet.erase(id);
                     g_purchaseTime.erase(id);
+                    std::lock_guard<std::mutex> lock(g_pendingMutex);
                     g_pendingRemovals.push_back(id);
                 }
             }
@@ -766,12 +777,14 @@ namespace LuaConfig{
 
     std::vector<AppId_t> TakePendingRemovals() {
         std::vector<AppId_t> result;
+        std::lock_guard<std::mutex> lock(g_pendingMutex);
         result.swap(g_pendingRemovals);
         return result;
     }
 
     std::vector<AppId_t> TakePendingAdditions() {
         std::vector<AppId_t> result;
+        std::lock_guard<std::mutex> lock(g_pendingMutex);
         result.swap(g_pendingAdditions);
         return result;
     }
@@ -919,7 +932,10 @@ namespace LuaConfig{
 
         // Initial parse — discard pending additions so NotifyLicenseChanged
         // only sees changes that happen after startup.
-        g_pendingAdditions.clear();
+        {
+            std::lock_guard<std::mutex> lock(g_pendingMutex);
+            g_pendingAdditions.clear();
+        }
     }
 
     void ReloadDirectories(const std::vector<std::string>& directories, bool clearPendingAdditions) {
@@ -962,6 +978,7 @@ namespace LuaConfig{
         }
 
         if (clearPendingAdditions) {
+            std::lock_guard<std::mutex> lock(g_pendingMutex);
             g_pendingAdditions.clear();
         }
     }

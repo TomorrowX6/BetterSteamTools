@@ -11,6 +11,7 @@
 
 namespace LuaConfig{
     bool HasDepot(AppId_t appId, bool checkOwned=true);
+    bool HasDecryptionKey(AppId_t appId);
     bool IsOwned(AppId_t appId);
     void MarkOwned(AppId_t appId);
     std::vector<AppId_t> GetAllDepotIds();

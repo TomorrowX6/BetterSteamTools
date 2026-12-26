@@ -8,6 +8,7 @@
 #include "Enums.h"
 
 
+#include <cstddef>
 #include <string>
 #include <format>
 #include <ostream>
@@ -412,6 +413,8 @@ struct CAppData
 		return HasEmptyAppInfoSha() && !bSkipFlag;
 	}
 };
+static_assert(offsetof(CAppData, bSkipFlag) == 0x14, "CAppData::bSkipFlag offset mismatch");
+static_assert(offsetof(CAppData, sha1Hash) == 0x20, "CAppData::sha1Hash offset mismatch");
 
 #pragma pack(push,1)
 struct CSteamApp

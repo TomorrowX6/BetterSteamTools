@@ -189,9 +189,15 @@ namespace Hooks_SteamUI
 
     void CancelRemoval(AppId_t appId)
     {
-        std::lock_guard<std::mutex> lock(g_removalMutex);
-        std::erase(g_pendingRemovals, appId);
-        g_removedAppIds.erase(appId);
+        {
+            std::lock_guard<std::mutex> lock(g_removalMutex);
+            std::erase(g_pendingRemovals, appId);
+            g_removedAppIds.erase(appId);
+        }
+        {
+            std::lock_guard<std::mutex> lock(g_reevalMutex);
+            g_reevalAttempts.erase(appId);
+        }
     }
 
     void QueueReeval(AppId_t appId)

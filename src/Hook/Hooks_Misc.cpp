@@ -91,17 +91,17 @@ namespace {
 
     // CAppInfoCache::GetOrAddAppData
     // The injected package keeps Lua-provided ids in PackageInfo::AppIdVec.
-    // Some of those ids are depot ids rather than apps, and in offline mode or
-    // during PICS timeouts placeholder appinfo entries block
-    // CClientAppManager_ProcessPendingLicenseUpdates from emitting AppLicensesChanged.
-    // Marking bSkipFlag=true unconditionally would prevent PICS from fetching newly
-    // added games, so we only set it while Hooks_Package is running its timed
-    // fallback flush on this thread.
+    // Depot ids (which carry a 64-hex decryption key in Lua) are not real apps;
+    // in offline mode or during PICS timeouts their placeholder appinfo entries
+    // block CClientAppManager_ProcessPendingLicenseUpdates from emitting
+    // AppLicensesChanged. Never mark keyless real game AppIDs with bSkipFlag=true,
+    // because CAppInfoCache::GetAppData returns nullptr when bSkipFlag!=0 and
+    // breaks BuildDepotDependency ("Invalid content configuration").
     HOOK_FUNC(GetOrAddAppData,CAppData*,void* pCache, AppId_t appId,bool bCreate)
     {
         CAppData* pData = oGetOrAddAppData(pCache, appId, bCreate);
-        if (g_skipUnresolvedAppInfoDepth > 0 && LuaConfig::HasDepot(appId, false) && pData && !bCreate && pData->IsUnresolvedAppInfo()) {
-            LOG_MISC_DEBUG("GetOrAddAppData: Marking unresolved appId {} as skip_flag=true during fallback license flush", appId);
+        if (g_skipUnresolvedAppInfoDepth > 0 && LuaConfig::HasDecryptionKey(appId) && pData && !bCreate && pData->IsUnresolvedAppInfo()) {
+            LOG_MISC_DEBUG("GetOrAddAppData: Marking unresolved depotId {} as skip_flag=true during fallback license flush", appId);
             pData->bSkipFlag = true;
         }
         return pData;
