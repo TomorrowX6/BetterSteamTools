@@ -64,10 +64,11 @@ jobs:
 
           Push-Location pub
           git add -A
-          git diff --cached --quiet
-          if ($LASTEXITCODE -ne 0) {
+          if (git status --porcelain) {
             git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -m "opensteamtool $ver"
+            if ($LASTEXITCODE -ne 0) { throw "git commit updates failed ($LASTEXITCODE)" }
             git push origin updates
+            if ($LASTEXITCODE -ne 0) { throw "git push updates failed ($LASTEXITCODE)" }
           }
           Pop-Location
 
@@ -107,9 +108,14 @@ jobs:
 
       - name: Create tag
         if: github.event_name == 'workflow_dispatch'
+        shell: bash
         run: |
-          git tag "${{ env.RELEASE_VERSION }}"
-          git push origin "${{ env.RELEASE_VERSION }}"
+          if ! git rev-parse "refs/tags/${{ env.RELEASE_VERSION }}" >/dev/null 2>&1; then
+            git tag "${{ env.RELEASE_VERSION }}"
+            git push origin "${{ env.RELEASE_VERSION }}"
+          else
+            echo "Tag ${{ env.RELEASE_VERSION }} already exists; skipping tag creation."
+          fi
 
       - name: Package Release
         run: 7z a "OpenSteamTool-${{ env.RELEASE_VERSION }}-Release.zip" ".\build\Release\*" -mx5
