@@ -18,6 +18,11 @@ endif()
 set(CMAKE_CONFIGURATION_TYPES "Debug;Release" CACHE STRING "" FORCE)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+if(MSVC)
+    # Source comments contain UTF-8 punctuation; force /utf-8 so non-UTF-8 system
+    # codepages (e.g. CP936 on zh-CN Windows) never misparse comments or literals.
+    add_compile_options(/utf-8)
+endif()
 
 
 if(NOT WIN32)

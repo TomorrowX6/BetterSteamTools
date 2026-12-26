@@ -12,6 +12,9 @@ namespace PatternLoader {
     // Resolve by RVA first, then fall back to signature scanning.
     void* FindPattern(OSTPlatform::DynamicLibrary::ModuleHandle module, const char* funcName);
 
+    // Same resolution as FindPattern, but does not record a missing-signature popup if absent.
+    void* FindPatternOptional(OSTPlatform::DynamicLibrary::ModuleHandle module, const char* funcName);
+
     // Report unresolved functions after all hooks have been installed.
     void ReportMissingFunctions();
 

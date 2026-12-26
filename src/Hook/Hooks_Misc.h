@@ -36,4 +36,16 @@ namespace Hooks_Misc {
     // Get localized game name via GetAppDataFromAppInfo (cached).
     std::string GetGameNameByAppID(AppId_t appId);
 
+    // While active on the current thread, GetOrAddAppData marks still-unresolved
+    // Lua-injected entries with bSkipFlag=true so ProcessPendingLicenseUpdates can
+    // flush after a PICS wait timeout (e.g. offline mode or uncached depot ids).
+    // Outside this scope, GetOrAddAppData is a transparent passthrough so Steam's
+    // normal PICS fetch resolves genuine new games first.
+    struct ScopedSkipUnresolvedAppInfo {
+        ScopedSkipUnresolvedAppInfo();
+        ~ScopedSkipUnresolvedAppInfo();
+        ScopedSkipUnresolvedAppInfo(const ScopedSkipUnresolvedAppInfo&) = delete;
+        ScopedSkipUnresolvedAppInfo& operator=(const ScopedSkipUnresolvedAppInfo&) = delete;
+    };
+
 }

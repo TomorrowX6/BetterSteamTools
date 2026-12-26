@@ -203,7 +203,9 @@ bool Load(OSTPlatform::DynamicLibrary::ModuleHandle module, const std::string& d
     return false;
 }
 
-void* FindPattern(OSTPlatform::DynamicLibrary::ModuleHandle module, const char* funcName)
+namespace {
+
+void* FindPatternImpl(OSTPlatform::DynamicLibrary::ModuleHandle module, const char* funcName, bool recordMissing)
 {
     // If the whole module's pattern file failed to load, stay quiet — the
     // user already saw one popup and the main.log already has the warning.
@@ -220,7 +222,7 @@ void* FindPattern(OSTPlatform::DynamicLibrary::ModuleHandle module, const char* 
         // Load() was never called for this module.
         LOG_WARN("PatternLoader: FindPattern called for module that was never loaded "
                  "('{}')", funcName);
-        g_missingFunctions.emplace_back(funcName);
+        if (recordMissing) g_missingFunctions.emplace_back(funcName);
         return nullptr;
     }
 
@@ -228,7 +230,7 @@ void* FindPattern(OSTPlatform::DynamicLibrary::ModuleHandle module, const char* 
     auto entryIt = map.find(key);
     if (entryIt == map.end()) {
         LOG_WARN("PatternLoader: no entry for '{}' (key=0x{:08X})", funcName, key);
-        g_missingFunctions.emplace_back(funcName);
+        if (recordMissing) g_missingFunctions.emplace_back(funcName);
         return nullptr;
     }
 
@@ -264,8 +266,20 @@ void* FindPattern(OSTPlatform::DynamicLibrary::ModuleHandle module, const char* 
         LOG_WARN("PatternLoader: entry for '{}' has neither rva nor sig", funcName);
     }
 
-    g_missingFunctions.emplace_back(funcName);
+    if (recordMissing) g_missingFunctions.emplace_back(funcName);
     return nullptr;
+}
+
+} // namespace
+
+void* FindPattern(OSTPlatform::DynamicLibrary::ModuleHandle module, const char* funcName)
+{
+    return FindPatternImpl(module, funcName, /*recordMissing=*/true);
+}
+
+void* FindPatternOptional(OSTPlatform::DynamicLibrary::ModuleHandle module, const char* funcName)
+{
+    return FindPatternImpl(module, funcName, /*recordMissing=*/false);
 }
 
 void ReportMissingFunctions()

@@ -162,12 +162,17 @@ void WatcherThread() {
     };
 
     while (g_running) {
-        auto waitResult = OSTPlatform::DirectoryWatch::WaitAny(watchPtrs, 1000);
+        const uint32_t waitMs = Hooks_Package::HasPendingLicenseRefresh() ? 250 : 1000;
+        auto waitResult = OSTPlatform::DirectoryWatch::WaitAny(watchPtrs, waitMs);
 
         if (!g_running) break;
-        if (waitResult.status == OSTPlatform::DirectoryWatch::WaitStatus::Timeout) continue;
+        if (waitResult.status == OSTPlatform::DirectoryWatch::WaitStatus::Timeout) {
+            Hooks_Package::PollPendingLicenseRefresh();
+            continue;
+        }
         if (waitResult.status != OSTPlatform::DirectoryWatch::WaitStatus::Signaled ||
             waitResult.index >= numDirs) {
+            Hooks_Package::PollPendingLicenseRefresh();
             continue;
         }
 

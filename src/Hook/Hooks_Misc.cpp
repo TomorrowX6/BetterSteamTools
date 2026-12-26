@@ -85,23 +85,23 @@ namespace {
                                     a8, a9, a10, a11);
     }
 
+    // Thread-local scope depth set only by Hooks_Package's fallback license flush
+    // (after giving Steam's normal PICS path a window to fetch real appinfo first).
+    thread_local int g_skipUnresolvedAppInfoDepth = 0;
+
     // CAppInfoCache::GetOrAddAppData
     // The injected package keeps Lua-provided ids in PackageInfo::AppIdVec.
-    // Some of those ids can actually be depot ids, but we cannot trust the
-    // Lua config to classify app ids and depot ids for us. In offline mode,
-    // depot ids usually have only placeholder appinfo data. That blocks
-    // CClientAppManager_ProcessPendingLicenseUpdates, because it waits for
-    // every AppIdVec entry to have resolved appinfo unless the entry has been
-    // marked as a known-unknown id by the PICS path. For injected ids that
-    // still have placeholder appinfo, set skip_flag so Steam treats them like
-    // PICS unknown_appids instead of keeping the license update pending.
+    // Some of those ids are depot ids rather than apps, and in offline mode or
+    // during PICS timeouts placeholder appinfo entries block
+    // CClientAppManager_ProcessPendingLicenseUpdates from emitting AppLicensesChanged.
+    // Marking bSkipFlag=true unconditionally would prevent PICS from fetching newly
+    // added games, so we only set it while Hooks_Package is running its timed
+    // fallback flush on this thread.
     HOOK_FUNC(GetOrAddAppData,CAppData*,void* pCache, AppId_t appId,bool bCreate)
     {
         CAppData* pData = oGetOrAddAppData(pCache, appId, bCreate);
-        // LOG_MISC_TRACE("GetOrAddAppData: appId={} bCreate={} -> pData={}", appId, bCreate, pData ? pData->DebugString() : "null");
-        // TODO: find a more robust way
-        if (LuaConfig::HasDepot(appId, false) && pData && !bCreate && pData->IsUnresolvedAppInfo()) {
-            LOG_MISC_DEBUG("GetOrAddAppData: Marking appId {} as skip_flag=true to bypass license update blocking", appId);
+        if (g_skipUnresolvedAppInfoDepth > 0 && LuaConfig::HasDepot(appId, false) && pData && !bCreate && pData->IsUnresolvedAppInfo()) {
+            LOG_MISC_DEBUG("GetOrAddAppData: Marking unresolved appId {} as skip_flag=true during fallback license flush", appId);
             pData->bSkipFlag = true;
         }
         return pData;
@@ -109,6 +109,14 @@ namespace {
 }
 
 namespace Hooks_Misc {
+    ScopedSkipUnresolvedAppInfo::ScopedSkipUnresolvedAppInfo() {
+        ++g_skipUnresolvedAppInfoDepth;
+    }
+
+    ScopedSkipUnresolvedAppInfo::~ScopedSkipUnresolvedAppInfo() {
+        if (g_skipUnresolvedAppInfoDepth > 0) --g_skipUnresolvedAppInfoDepth;
+    }
+
     void Install() {
         RESOLVE_C(CUtlBufferEnsureCapacity);
 
@@ -120,7 +128,15 @@ namespace Hooks_Misc {
         HOOK_BEGIN();
         INSTALL_HOOK_C(BuildSpawnEnvBlock);
         INSTALL_HOOK_C(OptedInMask);
-        // INSTALL_HOOK_C(GetOrAddAppData);
+        if (void* pGetOrAdd = PatternLoader::FindPatternOptional(client_hModule, "GetOrAddAppData")) {
+            oGetOrAddAppData = reinterpret_cast<GetOrAddAppData_t>(pGetOrAdd);
+            if (!OSTPlatform::Detour::Attach(
+                    reinterpret_cast<void**>(&oGetOrAddAppData),
+                    reinterpret_cast<void*>(hkGetOrAddAppData))) {
+                oGetOrAddAppData = nullptr;
+                _ost_detour_transaction_ok_ = false;
+            }
+        }
         HOOK_END();
     }
 
@@ -128,7 +144,7 @@ namespace Hooks_Misc {
         UNHOOK_BEGIN();
         UNINSTALL_HOOK(BuildSpawnEnvBlock);
         UNINSTALL_HOOK(OptedInMask);
-        // UNINSTALL_HOOK(GetOrAddAppData);
+        UNINSTALL_HOOK(GetOrAddAppData);
         UNHOOK_END();
     }
 

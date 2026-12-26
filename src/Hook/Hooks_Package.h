@@ -14,6 +14,15 @@ namespace Hooks_Package {
     // Mark package 0 as changed and trigger CClientAppManager_ProcessPendingLicenseUpdates.
     void NotifyLicenseChanged();
 
+    // True while an earlier ProcessPendingLicenseUpdates call returned false (waiting
+    // for PICS to resolve newly added app/depot ids so AppLicensesChanged can flush).
+    bool HasPendingLicenseRefresh();
+
+    // Retries ProcessPendingLicenseUpdates while pending (called periodically by
+    // LuaFileWatcher). Uses normal PICS resolution first and falls back to skipping
+    // still-unresolved injected ids after a timeout so hot-reload also works offline.
+    void PollPendingLicenseRefresh();
+
     // One entry of the license list Steam sends after logon. The access token is
     // required: GetPackageInfo will not return a PackageInfo without it.
     struct License {
